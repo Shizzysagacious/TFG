@@ -1,0 +1,62 @@
+from rest_framework import serializers
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+
+User = get_user_model()
+
+
+class RegisterSerializer(serializers.ModelSerializer):
+    password = serializers.CharField(write_only=True, validators=[validate_password])
+    password2 = serializers.CharField(write_only=True)
+
+    class Meta:
+        model = User
+        fields = ('id', 'username', 'email', 'password', 'password2')
+
+    def validate(self, attrs):
+        if attrs['password'] != attrs['password2']:
+            raise serializers.ValidationError({"password": "Passwords don't match."})
+        return attrs
+
+    def create(self, validated_data):
+        validated_data.pop('password2')
+        user = User.objects.create_user(**validated_data)
+        return user
+
+
+class UserSerializer(serializers.ModelSerializer):
+    friends_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = (
+            'id', 'username', 'email', 'avatar', 'bio',
+            'games_played', 'high_score', 'total_likes_given',
+            'friends_count', 'date_joined',
+        )
+        read_only_fields = ('id', 'date_joined', 'games_played', 'high_score', 'total_likes_given')
+
+    def get_friends_count(self, obj):
+        return obj.friends.count()
+
+
+class UserPublicSerializer(serializers.ModelSerializer):
+    """Public profile — less data exposed."""
+    friends_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = (
+            'id', 'username', 'avatar', 'bio',
+            'games_played', 'high_score', 'friends_count',
+        )
+
+    def get_friends_count(self, obj):
+        return obj.friends.count()
+
+
+class FriendSerializer(serializers.ModelSerializer):
+    """Compact serializer for friends list."""
+    class Meta:
+        model = User
+        fields = ('id', 'username', 'avatar', 'games_played', 'high_score')
